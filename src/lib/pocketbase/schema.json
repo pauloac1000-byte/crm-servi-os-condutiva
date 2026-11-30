@@ -1,15 +1,15 @@
 {
-  "generatedAt": "2026-11-22T18:30:33.316Z",
+  "generatedAt": "2026-11-30T12:45:39.545Z",
   "collections": [
     {
       "name": "users",
       "type": "auth",
       "apiRules": {
-        "list": "@request.auth.id != '' && (@request.auth.perfil = 'admin' || @request.auth.role = 'admin') || (@request.auth.id != '' && id = @request.auth.id)",
-        "view": "@request.auth.id != '' && (@request.auth.perfil = 'admin' || @request.auth.role = 'admin') || (@request.auth.id != '' && id = @request.auth.id)",
-        "create": "(@request.auth.id = '' && @request.body.role != 'admin') || (@request.auth.id != '' && @request.auth.role = 'admin')",
-        "update": "@request.auth.id != '' && (@request.auth.perfil = 'admin' || @request.auth.role = 'admin') || (@request.auth.id != '' && id = @request.auth.id && @request.body.role:changed = false && @request.body.perfil:changed = false)",
-        "delete": "@request.auth.id != '' && @request.auth.role = 'admin' && id != @request.auth.id"
+        "list": "@request.auth.email = 'paulo@condutiva.com.br'",
+        "view": "@request.auth.id != ''",
+        "create": "@request.auth.email = 'paulo@condutiva.com.br'",
+        "update": "@request.auth.email = 'paulo@condutiva.com.br' || (@request.auth.id != '' && id = @request.auth.id)",
+        "delete": "@request.auth.email = 'paulo@condutiva.com.br' && id != @request.auth.id"
       },
       "fields": [
         {

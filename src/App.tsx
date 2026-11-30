@@ -54,11 +54,11 @@ const App = () => (
               <Route path="/glossario" element={<Glossario />} />
 
               <Route element={<AdminRoute />}>
-                <Route path="/users" element={<UsersPage />} />
                 <Route path="/assistente-uso" element={<AssistenteUso />} />
               </Route>
 
               <Route element={<AdminEmailRoute />}>
+                <Route path="/users" element={<UsersPage />} />
                 <Route path="/aprovacoes-acesso" element={<AprovacoesAcesso />} />
               </Route>
 
