@@ -20,7 +20,7 @@ import {
 import { User, UserRole } from '@/types/crm'
 import { createUser, updateUser } from '@/services/users'
 import { toast } from 'sonner'
-import { ShieldCheck, User as UserIcon, Lock, Mail, KeyRound } from 'lucide-react'
+import { ShieldCheck, User as UserIcon, Lock, Mail, KeyRound, Eye, EyeOff } from 'lucide-react'
 
 interface UserModalProps {
   open: boolean
@@ -46,6 +46,8 @@ export function UserModal({
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [loading, setLoading] = useState(false)
+  const [mostrarSenha, setMostrarSenha] = useState(false)
+  const [mostrarConfirmar, setMostrarConfirmar] = useState(false)
 
   // Reset when modal opens with new userToEdit
   const handleOpenChange = (newOpen: boolean) => {
@@ -254,12 +256,24 @@ export function UserModal({
                   <Lock className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
                   <Input
                     id="user-password"
-                    type="password"
+                    type={mostrarSenha ? 'text' : 'password'}
                     placeholder="Mín. 8 caracteres"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    className="pl-8 h-9 text-xs bg-white border-slate-200 focus-visible:ring-[#84bd22]"
+                    className="pl-8 pr-8 h-9 text-xs bg-white border-slate-200 focus-visible:ring-[#84bd22]"
                   />
+                  <button
+                    type="button"
+                    onClick={() => setMostrarSenha((v) => !v)}
+                    aria-label={mostrarSenha ? 'Ocultar senha' : 'Mostrar senha'}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition-colors"
+                  >
+                    {mostrarSenha ? (
+                      <EyeOff className="h-3.5 w-3.5" />
+                    ) : (
+                      <Eye className="h-3.5 w-3.5" />
+                    )}
+                  </button>
                 </div>
               </div>
 
@@ -274,12 +288,28 @@ export function UserModal({
                   <Lock className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
                   <Input
                     id="user-confirm-password"
-                    type="password"
+                    type={mostrarConfirmar ? 'text' : 'password'}
                     placeholder="Repita a senha"
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
-                    className="pl-8 h-9 text-xs bg-white border-slate-200 focus-visible:ring-[#84bd22]"
+                    className="pl-8 pr-8 h-9 text-xs bg-white border-slate-200 focus-visible:ring-[#84bd22]"
                   />
+                  <button
+                    type="button"
+                    onClick={() => setMostrarConfirmar((v) => !v)}
+                    aria-label={
+                      mostrarConfirmar
+                        ? 'Ocultar confirmação de senha'
+                        : 'Mostrar confirmação de senha'
+                    }
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition-colors"
+                  >
+                    {mostrarConfirmar ? (
+                      <EyeOff className="h-3.5 w-3.5" />
+                    ) : (
+                      <Eye className="h-3.5 w-3.5" />
+                    )}
+                  </button>
                 </div>
               </div>
             </div>
