@@ -1,18 +1,13 @@
-// pb_hooks for users collection security and defaults.
-// ATENÇÃO: e.next() é chamado em TODOS os caminhos de sucesso — um callback que
-// termina sem e.next() faz o PocketBase PULAR a gravação enquanto a API
-// responde 200 (bug já visto: usuário criado/editado não persistia).
-// Bloqueios usam throw, nunca return silencioso.
-// Os *Request hooks são os que recebem e.auth (os onRecord* simples não recebem).
-
-var ADMIN_GESTAO_EMAIL = 'paulo@condutiva.com.br'
-
-function ehAdminGestao(auth) {
-  return !!auth && (auth.getString('email') || '').toLowerCase() === ADMIN_GESTAO_EMAIL
-}
+// pb_hooks para a coleção users — gestão exclusiva do administrador
+// (paulo@condutiva.com.br). Toda a lógica vive INLINE dentro de cada callback:
+// a JSVM do PocketBase executa callbacks em um pool separado e declarações no
+// topo do arquivo não são visíveis lá (erro "Hook scoping error").
+// ATENÇÃO: e.next() em TODOS os caminhos de sucesso — sem ele o PocketBase pula
+// a gravação e responde 200. Bloqueios usam throw, nunca return silencioso.
+// Os hooks *Request são os que recebem e.auth (os onRecord* simples não recebem).
 
 onRecordCreate((e) => {
-  // Ensure default role is 'user' if not explicitly defined
+  // Garante papel padrão 'user' quando a criação não define um
   const role = e.record.getString('role')
   if (!role) {
     e.record.set('role', 'user')
@@ -22,19 +17,27 @@ onRecordCreate((e) => {
 
 onRecordCreateRequest((e) => {
   // Criação de usuários somente pelo administrador de gestão (conta já ativa)
-  if (!ehAdminGestao(e.auth)) {
-    throw new ForbiddenError('Apenas o administrador pode cadastrar usuários.')
+  const emailAuth = !!e.auth ? (e.auth.getString('email') || '').toLowerCase() : ''
+  if (emailAuth !== 'paulo@condutiva.com.br') {
+    throw new ForbiddenError(
+      'Apenas o administrador (paulo@condutiva.com.br) pode cadastrar usuários.',
+    )
   }
   e.next()
 }, 'users')
 
 onRecordUpdateRequest((e) => {
+  const emailAuth = !!e.auth ? (e.auth.getString('email') || '').toLowerCase() : ''
+  const ehAdminGestao = emailAuth === 'paulo@condutiva.com.br'
   const ehSelf = !!e.auth && e.auth.id === e.record.id
 
-  if (!ehAdminGestao(e.auth)) {
-    // Usuário comum só pode trocar a própria senha/dados sem mexer em papel ou perfil
+  if (!ehAdminGestao) {
+    // Usuário comum só pode alterar o próprio cadastro (ex.: trocar a senha),
+    // sem mexer em papel ou perfil
     if (!ehSelf) {
-      throw new ForbiddenError('Apenas o administrador pode alterar outros usuários.')
+      throw new ForbiddenError(
+        'Apenas o administrador (paulo@condutiva.com.br) pode alterar outros usuários.',
+      )
     }
     if (
       e.record.original().getString('role') !== e.record.getString('role') ||
@@ -46,27 +49,26 @@ onRecordUpdateRequest((e) => {
     return
   }
 
-  // Administrador de gestão não pode remover o próprio papel de administrador
+  // O administrador de gestão não pode remover o próprio papel de administrador
   if (ehSelf) {
     const originalRole = e.record.original().getString('role')
     const newRole = e.record.getString('role')
     if (originalRole === 'admin' && newRole !== 'admin') {
-      throw new ForbiddenError(
-        'Administradores não podem remover seu próprio papel de administrador.',
-      )
+      throw new ForbiddenError('Você não pode remover seu próprio papel de administrador.')
     }
   }
   e.next()
 }, 'users')
 
 onRecordDeleteRequest((e) => {
-  if (!ehAdminGestao(e.auth)) {
-    throw new ForbiddenError('Apenas o administrador pode excluir usuários.')
+  const emailAuth = !!e.auth ? (e.auth.getString('email') || '').toLowerCase() : ''
+  if (emailAuth !== 'paulo@condutiva.com.br') {
+    throw new ForbiddenError(
+      'Apenas o administrador (paulo@condutiva.com.br) pode excluir usuários.',
+    )
   }
   if (e.auth.id === e.record.id) {
-    throw new ForbiddenError(
-      'Você não pode excluir a própria conta de administrador. Peça a outro administrador, se necessário.',
-    )
+    throw new ForbiddenError('Você não pode excluir a própria conta de administrador.')
   }
   e.next()
 }, 'users')

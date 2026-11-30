@@ -43,9 +43,7 @@ export function Sidebar({ onCloseMobile }: SidebarProps) {
     { label: 'Metas', path: '/metas', icon: Target },
     { label: 'Glossário de indicadores', path: '/glossario', icon: BookOpen },
     ...(isAdmin ? [{ label: 'Uso do Assistente', path: '/assistente-uso', icon: Bot }] : []),
-    ...(ehAdminAprovacoes
-      ? [{ label: 'Usuários', path: '/aprovacoes-acesso', icon: UserCog }]
-      : []),
+    ...(ehAdminAprovacoes ? [{ label: 'Usuários', path: '/users', icon: UserCog }] : []),
     { label: 'Ajuda', path: '/ajuda', icon: LifeBuoy },
   ]
 
