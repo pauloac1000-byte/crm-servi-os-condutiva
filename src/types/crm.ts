@@ -1,3 +1,5 @@
+import type { StatusAtividade } from '@/lib/activity-status'
+
 export type UserRole = 'admin' | 'user'
 
 // Perfil de acesso do usuário (campo "perfil" da coleção users, migration 0030).
@@ -274,7 +276,7 @@ export interface Activity {
   id: string
   title: string
   type: 'ligação' | 'e-mail' | 'reunião' | 'follow-up'
-  status: 'pendente' | 'concluída'
+  status: StatusAtividade
   description?: string
   due_date?: string
   contact?: string

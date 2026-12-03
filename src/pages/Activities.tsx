@@ -18,6 +18,12 @@ import {
   Briefcase,
 } from 'lucide-react'
 import { ActivityModal } from '@/components/ActivityModal'
+import {
+  CLASSE_STATUS_ATIVIDADE,
+  ROTULO_STATUS_ATIVIDADE,
+  isStatusEncerrado,
+  type StatusAtividade,
+} from '@/lib/activity-status'
 import { BotaoExportarPdf } from '@/components/BotaoExportarPdf'
 import { gerarPdfPadrao, type PdfSessao } from '@/lib/pdf-generico'
 import { useRealtime } from '@/hooks/use-realtime'
@@ -48,7 +54,7 @@ export default function Activities() {
 
   useRealtime('activities', () => loadData())
 
-  const handleToggle = async (id: string, currentStatus: 'pendente' | 'concluída') => {
+  const handleToggle = async (id: string, currentStatus: StatusAtividade) => {
     try {
       await toggleActivityStatus(id, currentStatus)
       toast.success('Status da atividade alterado!')
@@ -70,8 +76,8 @@ export default function Activities() {
     }
   }
 
-  const pending = activities.filter((a) => a.status === 'pendente')
-  const completed = activities.filter((a) => a.status === 'concluída')
+  const pending = activities.filter((a) => !isStatusEncerrado(a.status))
+  const completed = activities.filter((a) => isStatusEncerrado(a.status))
 
   const getTypeIcon = (type: string) => {
     switch (type) {
@@ -107,7 +113,7 @@ export default function Activities() {
                 variant="ghost"
                 size="sm"
                 className={`mt-0.5 h-8 w-8 p-0 rounded-full shrink-0 ${
-                  act.status === 'concluída'
+                  isStatusEncerrado(act.status)
                     ? 'text-emerald-600 bg-emerald-50'
                     : 'text-slate-300 hover:text-teal-600'
                 }`}
@@ -124,6 +130,13 @@ export default function Activities() {
                   >
                     {act.title}
                   </h4>
+                  {act.status && CLASSE_STATUS_ATIVIDADE[act.status] && (
+                    <span
+                      className={`text-[10px] font-semibold rounded-full border px-2 py-0.5 ${CLASSE_STATUS_ATIVIDADE[act.status]}`}
+                    >
+                      {ROTULO_STATUS_ATIVIDADE[act.status]}
+                    </span>
+                  )}
                 </div>
 
                 {act.description && (

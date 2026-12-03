@@ -183,7 +183,7 @@ export default function Index() {
   const pendingActivities = activities.filter((a) => a.status === 'pendente').slice(0, 5)
   const recentDeals = deals.slice(0, 5)
 
-  const handleCompleteActivity = async (id: string, currentStatus: 'pendente' | 'concluída') => {
+  const handleCompleteActivity = async (id: string, currentStatus: Activity['status']) => {
     try {
       await toggleActivityStatus(id, currentStatus)
       toast.success('Atividade atualizada!')

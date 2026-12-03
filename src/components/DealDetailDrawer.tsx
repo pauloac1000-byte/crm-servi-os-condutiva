@@ -65,7 +65,7 @@ export function DealDetailDrawer({ deal, open, onClose, onUpdated }: DealDetailD
   const formatCurrency = (val: number) =>
     new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(val)
 
-  const handleToggleActivity = async (id: string, status: 'pendente' | 'concluída') => {
+  const handleToggleActivity = async (id: string, status: Activity['status']) => {
     try {
       await toggleActivityStatus(id, status)
       toast.success('Atividade atualizada!')

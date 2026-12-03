@@ -1,5 +1,6 @@
 import pb from '@/lib/pocketbase/client'
 import { Activity } from '@/types/crm'
+import { StatusAtividade, proximoStatusAoAlternar } from '@/lib/activity-status'
 
 export const getActivities = async (): Promise<Activity[]> => {
   return pb.collection('activities').getFullList<Activity>({
@@ -32,9 +33,9 @@ export const updateActivity = async (id: string, data: Partial<Activity>): Promi
 
 export const toggleActivityStatus = async (
   id: string,
-  currentStatus: 'pendente' | 'concluída',
+  currentStatus: StatusAtividade,
 ): Promise<Activity> => {
-  const newStatus = currentStatus === 'pendente' ? 'concluída' : 'pendente'
+  const newStatus = proximoStatusAoAlternar(currentStatus)
   return pb.collection('activities').update<Activity>(
     id,
     { status: newStatus },

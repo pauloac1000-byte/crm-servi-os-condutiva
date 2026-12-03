@@ -19,6 +19,11 @@ import {
 } from '@/components/ui/select'
 import { createActivity, updateActivity } from '@/services/activities'
 import { Activity, Contact, Deal } from '@/types/crm'
+import {
+  STATUS_ATIVIDADE,
+  ROTULO_STATUS_ATIVIDADE,
+  type StatusAtividade,
+} from '@/lib/activity-status'
 import { toast } from 'sonner'
 
 interface ActivityModalProps {
@@ -44,7 +49,7 @@ export function ActivityModal({
 }: ActivityModalProps) {
   const [title, setTitle] = useState('')
   const [type, setType] = useState<'ligação' | 'e-mail' | 'reunião' | 'follow-up'>('follow-up')
-  const [status, setStatus] = useState<'pendente' | 'concluída'>('pendente')
+  const [status, setStatus] = useState<StatusAtividade>('pendente')
   const [dueDate, setDueDate] = useState('')
   const [contactId, setContactId] = useState('')
   const [dealId, setDealId] = useState('')
@@ -124,6 +129,26 @@ export function ActivityModal({
               onChange={(e) => setTitle(e.target.value)}
               required
             />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="status" className="text-slate-700 font-semibold text-xs">
+                Status
+              </Label>
+              <Select value={status} onValueChange={(val) => setStatus(val as StatusAtividade)}>
+                <SelectTrigger id="status">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {STATUS_ATIVIDADE.map((s) => (
+                    <SelectItem key={s} value={s}>
+                      {ROTULO_STATUS_ATIVIDADE[s]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
