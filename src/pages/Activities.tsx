@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo, useCallback } from 'react'
 import { getActivities, toggleActivityStatus, deleteActivity } from '@/services/activities'
 import { useAuth } from '@/hooks/use-auth'
 import { getContacts } from '@/services/contacts'
@@ -27,6 +27,8 @@ import {
 import { BotaoExportarPdf } from '@/components/BotaoExportarPdf'
 import { gerarPdfPadrao, type PdfSessao } from '@/lib/pdf-generico'
 import { useRealtime } from '@/hooks/use-realtime'
+import { FiltrosAtividades } from '@/components/FiltrosAtividades'
+import { compararTexto } from '@/lib/ordenacao-alfabetica'
 import { toast } from 'sonner'
 
 export default function Activities() {
@@ -36,6 +38,28 @@ export default function Activities() {
   const [deals, setDeals] = useState<Deal[]>([])
   const [activityModalOpen, setActivityModalOpen] = useState(false)
   const [activityToEdit, setActivityToEdit] = useState<Activity | null>(null)
+
+  // Filtros client-side (barra acima da lista), aplicados dentro da aba ativa.
+  const [statusFiltro, setStatusFiltro] = useState('todos')
+  const [leadFiltro, setLeadFiltro] = useState('todos')
+  const [contatoFiltro, setContatoFiltro] = useState('todos')
+  const [prazoDe, setPrazoDe] = useState('')
+  const [prazoAte, setPrazoAte] = useState('')
+
+  const filtrosAtivos =
+    statusFiltro !== 'todos' ||
+    leadFiltro !== 'todos' ||
+    contatoFiltro !== 'todos' ||
+    prazoDe !== '' ||
+    prazoAte !== ''
+
+  const limparFiltros = () => {
+    setStatusFiltro('todos')
+    setLeadFiltro('todos')
+    setContatoFiltro('todos')
+    setPrazoDe('')
+    setPrazoAte('')
+  }
 
   const loadData = async () => {
     try {
@@ -78,6 +102,53 @@ export default function Activities() {
 
   const pending = activities.filter((a) => !isStatusEncerrado(a.status))
   const completed = activities.filter((a) => isStatusEncerrado(a.status))
+
+  // Leads e contatos que têm pelo menos uma atividade vinculada (opções dos comboboxes).
+  const leadsComAtividade = useMemo(
+    () =>
+      deals
+        .filter((d) => activities.some((a) => a.deal === d.id))
+        .sort((a, b) => compararTexto(a.empresa || a.title, b.empresa || b.title)),
+    [deals, activities],
+  )
+  const contatosComAtividade = useMemo(
+    () =>
+      contacts
+        .filter((c) => activities.some((a) => a.contact === c.id))
+        .sort((a, b) => compararTexto(a.name, b.name)),
+    [contacts, activities],
+  )
+
+  const nomeLead = useCallback(
+    (id: string) => {
+      const d = deals.find((x) => x.id === id)
+      return d ? d.empresa || d.title : ''
+    },
+    [deals],
+  )
+  const nomeContato = useCallback(
+    (id: string) => contacts.find((c) => c.id === id)?.name || '',
+    [contacts],
+  )
+
+  const atendeFiltros = useCallback(
+    (a: Activity) => {
+      if (statusFiltro !== 'todos' && a.status !== statusFiltro) return false
+      if (leadFiltro !== 'todos' && a.deal !== leadFiltro) return false
+      if (contatoFiltro !== 'todos' && a.contact !== contatoFiltro) return false
+      if ((prazoDe !== '' || prazoAte !== '') && !a.due_date) return false
+      if (prazoDe !== '' && a.due_date! < prazoDe) return false
+      if (prazoAte !== '' && a.due_date! > prazoAte) return false
+      return true
+    },
+    [statusFiltro, leadFiltro, contatoFiltro, prazoDe, prazoAte],
+  )
+
+  const pendingFiltradas = useMemo(() => pending.filter(atendeFiltros), [pending, atendeFiltros])
+  const completedFiltradas = useMemo(
+    () => completed.filter(atendeFiltros),
+    [completed, atendeFiltros],
+  )
 
   const getTypeIcon = (type: string) => {
     switch (type) {
@@ -252,6 +323,25 @@ export default function Activities() {
         </div>
       </div>
 
+      <FiltrosAtividades
+        statusFiltro={statusFiltro}
+        onStatusChange={setStatusFiltro}
+        leadFiltro={leadFiltro}
+        onLeadChange={setLeadFiltro}
+        contatoFiltro={contatoFiltro}
+        onContatoChange={setContatoFiltro}
+        prazoDe={prazoDe}
+        onPrazoDeChange={setPrazoDe}
+        prazoAte={prazoAte}
+        onPrazoAteChange={setPrazoAte}
+        leadsComAtividade={leadsComAtividade}
+        contatosComAtividade={contatosComAtividade}
+        nomeLead={nomeLead}
+        nomeContato={nomeContato}
+        limparFiltros={limparFiltros}
+        filtrosAtivos={filtrosAtivos}
+      />
+
       <Tabs defaultValue="pending" className="w-full">
         <TabsList className="bg-slate-200/80 p-1 rounded-xl mb-4">
           <TabsTrigger value="pending" className="rounded-lg text-xs font-bold px-4">
@@ -262,8 +352,8 @@ export default function Activities() {
           </TabsTrigger>
         </TabsList>
 
-        <TabsContent value="pending">{renderActivityList(pending)}</TabsContent>
-        <TabsContent value="completed">{renderActivityList(completed)}</TabsContent>
+        <TabsContent value="pending">{renderActivityList(pendingFiltradas)}</TabsContent>
+        <TabsContent value="completed">{renderActivityList(completedFiltradas)}</TabsContent>
       </Tabs>
 
       <ActivityModal
