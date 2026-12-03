@@ -163,6 +163,9 @@ export interface MovimentoReceita {
   }
 }
 
+// Status de uma visita comercial (campo select "status" de visitas_comerciais)
+export type StatusVisita = 'pendente' | 'no prazo' | 'atrasada' | 'concluída' | 'cancelada'
+
 // Visita comercial registrada para gerar ou avançar leads
 // (coleção "visitas_comerciais" no Skip Cloud). custo_total é calculado
 // no servidor (hook), somando os valores monetários da visita.
@@ -175,6 +178,8 @@ export interface VisitaComercial {
   negocio?: string
   responsavel?: string
   tipo?: 'presencial' | 'remota'
+  // status da visita (mesmo padrão do status das atividades)
+  status?: StatusVisita
   km_rodados?: number
   valor_combustivel?: number
   pedagio?: number

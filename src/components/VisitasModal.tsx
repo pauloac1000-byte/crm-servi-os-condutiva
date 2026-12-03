@@ -19,7 +19,8 @@ import {
 } from '@/components/ui/select'
 import { createVisita, updateVisita } from '@/services/visitas'
 import { getConfiguracoes } from '@/services/configuracoes'
-import { VisitaComercial, Contact, Deal, User } from '@/types/crm'
+import { VisitaComercial, Contact, Deal, User, StatusVisita } from '@/types/crm'
+import { STATUS_VISITA, ROTULO_STATUS_VISITA } from '@/lib/status-visita'
 import {
   useVisitaEmpresa,
   chaveLocalidade,
@@ -56,6 +57,7 @@ const VALORES_INICIAIS = {
   horas_dedicadas: '',
   outros_custos: '',
   resultado: '',
+  status: 'pendente' as StatusVisita,
 }
 
 const toNum = (v: string) => {
@@ -123,6 +125,7 @@ export function VisitasModal({
         horas_dedicadas: numToStr(visitaToEdit.horas_dedicadas),
         outros_custos: numToStr(visitaToEdit.outros_custos),
         resultado: visitaToEdit.resultado || '',
+        status: visitaToEdit.status || 'pendente',
       })
       resetEmpresa(
         (visitaToEdit.empresa || contatoVisita?.company || '').trim(),
@@ -205,6 +208,7 @@ export function VisitasModal({
         horas_dedicadas: toNum(valores.horas_dedicadas),
         outros_custos: toNum(valores.outros_custos),
         resultado: valores.resultado.trim(),
+        status: valores.status,
       }
 
       if (visitaToEdit) {
@@ -502,6 +506,27 @@ export function VisitasModal({
                 {formatCurrency(custoCalculado + custoHorasCalculado)}
               </span>
             </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="v_status" className="text-slate-700 font-semibold text-xs">
+              Status
+            </Label>
+            <Select
+              value={valores.status}
+              onValueChange={(val) => set('status', val as StatusVisita)}
+            >
+              <SelectTrigger id="v_status">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {STATUS_VISITA.map((s) => (
+                  <SelectItem key={s} value={s}>
+                    {ROTULO_STATUS_VISITA[s]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
 
           <div className="space-y-1.5">

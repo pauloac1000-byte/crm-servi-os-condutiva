@@ -47,6 +47,13 @@ import { cn } from '@/lib/utils'
 import { toast } from 'sonner'
 import { BotaoExportarPdf } from '@/components/BotaoExportarPdf'
 import { gerarPdfPadrao, type PdfSessao } from '@/lib/pdf-generico'
+import {
+  STATUS_VISITA,
+  ROTULO_STATUS_VISITA,
+  CLASSE_STATUS_VISITA,
+  statusVisita,
+} from '@/lib/status-visita'
+import type { StatusVisita } from '@/types/crm'
 import { TrendingUp } from 'lucide-react'
 
 export default function Visitas() {
@@ -67,6 +74,7 @@ export default function Visitas() {
   const [responsavelFiltro, setResponsavelFiltro] = useState('todos')
   const [leadFiltro, setLeadFiltro] = useState('todos')
   const [tipoFiltro, setTipoFiltro] = useState('todos')
+  const [statusFiltro, setStatusFiltro] = useState<'todos' | StatusVisita>('todos')
   const [leadComboAberto, setLeadComboAberto] = useState(false)
 
   const loadData = async () => {
@@ -116,6 +124,7 @@ export default function Visitas() {
           if (responsavelFiltro !== 'todos' && v.responsavel !== responsavelFiltro) return false
           if (leadFiltro !== 'todos' && v.contato !== leadFiltro) return false
           if (tipoFiltro !== 'todos' && v.tipo !== tipoFiltro) return false
+          if (statusFiltro !== 'todos' && statusVisita(v) !== statusFiltro) return false
           return true
         })
         // Ordem inicial: lead/empresa de A a Z; dentro do mesmo lead, data mais recente primeiro
@@ -128,7 +137,7 @@ export default function Visitas() {
           return tempoData(b.data) - tempoData(a.data)
         })
     )
-  }, [visitas, dataDe, dataAte, responsavelFiltro, leadFiltro, tipoFiltro])
+  }, [visitas, dataDe, dataAte, responsavelFiltro, leadFiltro, tipoFiltro, statusFiltro])
 
   const custoTotalPeriodo = useMemo(
     () => visitasFiltradas.reduce((soma, v) => soma + (v.custo_total || 0), 0),
@@ -171,6 +180,7 @@ export default function Visitas() {
     setResponsavelFiltro('todos')
     setLeadFiltro('todos')
     setTipoFiltro('todos')
+    setStatusFiltro('todos')
   }
 
   const filtrosAtivos =
@@ -178,7 +188,8 @@ export default function Visitas() {
     !!dataAte ||
     responsavelFiltro !== 'todos' ||
     leadFiltro !== 'todos' ||
-    tipoFiltro !== 'todos'
+    tipoFiltro !== 'todos' ||
+    statusFiltro !== 'todos'
 
   const formatCurrency = (val: number) =>
     new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(val)
@@ -235,6 +246,7 @@ export default function Visitas() {
                 'Hospedagem (R$)',
                 'Outros custos (R$)',
                 'Custo total (R$)',
+                'Status',
                 'Resultado',
               ]
               const linhas = visitasFiltradas.map((v) => [
@@ -251,6 +263,7 @@ export default function Visitas() {
                 formatCurrency(v.hospedagem || 0),
                 formatCurrency(v.outros_custos || 0),
                 formatCurrency(v.custo_total || 0),
+                ROTULO_STATUS_VISITA[statusVisita(v)],
                 v.resultado || '—',
               ])
               const filtrosPdf: string[] = []
@@ -264,6 +277,8 @@ export default function Visitas() {
                 filtrosPdf.push(`Lead: ${nomeLead(leadFiltro) || leadFiltro}`)
               if (tipoFiltro !== 'todos')
                 filtrosPdf.push(`Tipo: ${tipoFiltro === 'presencial' ? 'Presencial' : 'Remota'}`)
+              if (statusFiltro !== 'todos')
+                filtrosPdf.push(`Status: ${ROTULO_STATUS_VISITA[statusFiltro]}`)
               await gerarPdfPadrao({
                 titulo: 'Visitas Comerciais',
                 filtros: filtrosPdf,
@@ -312,6 +327,7 @@ export default function Visitas() {
                     'Hospedagem (R$)',
                     'Outros custos (R$)',
                     'Custo total (R$)',
+                    'Status',
                     'Resultado',
                   ],
                   visitasFiltradas.map((v) =>
@@ -329,6 +345,7 @@ export default function Visitas() {
                       { valor: v.hospedagem, tipo: { moeda: true } },
                       { valor: v.outros_custos, tipo: { moeda: true } },
                       { valor: v.custo_total, tipo: { moeda: true } },
+                      { valor: ROTULO_STATUS_VISITA[statusVisita(v)] },
                       { valor: v.resultado },
                     ]),
                   ),
@@ -459,6 +476,27 @@ export default function Visitas() {
               <SelectItem value="todos">Todos</SelectItem>
               <SelectItem value="presencial">Presencial</SelectItem>
               <SelectItem value="remota">Remoto</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="f_status" className="text-slate-700 font-semibold text-xs">
+            Status
+          </Label>
+          <Select
+            value={statusFiltro}
+            onValueChange={(val) => setStatusFiltro(val as 'todos' | StatusVisita)}
+          >
+            <SelectTrigger id="f_status">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="todos">Todos</SelectItem>
+              {STATUS_VISITA.map((s) => (
+                <SelectItem key={s} value={s}>
+                  {ROTULO_STATUS_VISITA[s]}
+                </SelectItem>
+              ))}
             </SelectContent>
           </Select>
         </div>
@@ -600,6 +638,16 @@ export default function Visitas() {
                         {nomeResponsavel(v)}
                       </span>
                     )}
+                    {(() => {
+                      const st = statusVisita(v)
+                      return (
+                        <span
+                          className={`text-[11px] font-semibold rounded-full px-2 py-0.5 border ${CLASSE_STATUS_VISITA[st]}`}
+                        >
+                          {ROTULO_STATUS_VISITA[st]}
+                        </span>
+                      )
+                    })()}
                   </div>
 
                   <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500 mt-1.5">
