@@ -1,60 +1,44 @@
-import { useState } from 'react'
-import { Button } from '@/components/ui/button'
+import { useEffect, useMemo } from 'react'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Button } from '@/components/ui/button'
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import {
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from '@/components/ui/command'
-import { Check, ChevronsUpDown } from 'lucide-react'
-import { cn } from '@/lib/utils'
-import {
-  ROTULO_STATUS_ATIVIDADE,
-  STATUS_ATIVIDADE,
-  type StatusAtividade,
-} from '@/lib/activity-status'
+  FiltroMultiplaEscolha,
+  rotulosSelecionados,
+  type OpcaoFiltroMultipla,
+} from '@/components/FiltroMultiplaEscolha'
+import { ROTULO_STATUS_ATIVIDADE, STATUS_ATIVIDADE } from '@/lib/activity-status'
 import { Contact, Deal } from '@/types/crm'
 
 // Barra de filtros da tela Atividades & Tarefas, no mesmo padrão visual das
 // telas de Visitas Comerciais e Ordens de Serviço (dropdowns com busca,
 // período de datas e botão "Limpar filtros"). Aplicação client-side.
+// Status, Lead e Contato aceitam seleção múltipla; vazio = sem filtro.
 interface FiltrosAtividadesProps {
-  statusFiltro: string
-  onStatusChange: (v: string) => void
-  leadFiltro: string
-  onLeadChange: (v: string) => void
-  contatoFiltro: string
-  onContatoChange: (v: string) => void
+  statusSelecionados: string[]
+  onStatusChange: (v: string[]) => void
+  leadSelecionados: string[]
+  onLeadChange: (v: string[]) => void
+  contatoSelecionados: string[]
+  onContatoChange: (v: string[]) => void
   prazoDe: string
   onPrazoDeChange: (v: string) => void
   prazoAte: string
   onPrazoAteChange: (v: string) => void
   leadsComAtividade: Deal[]
   contatosComAtividade: Contact[]
-  nomeLead: (id: string) => string
-  nomeContato: (id: string) => string
   limparFiltros: () => void
   filtrosAtivos: boolean
+  /** Devolve os filtros ativos formatados para o cabeçalho do PDF. */
+  onFiltrosPdfChange?: (filtros: string[]) => void
 }
 
 export function FiltrosAtividades({
-  statusFiltro,
+  statusSelecionados,
   onStatusChange,
-  leadFiltro,
+  leadSelecionados,
   onLeadChange,
-  contatoFiltro,
+  contatoSelecionados,
   onContatoChange,
   prazoDe,
   onPrazoDeChange,
@@ -62,20 +46,47 @@ export function FiltrosAtividades({
   onPrazoAteChange,
   leadsComAtividade,
   contatosComAtividade,
-  nomeLead,
-  nomeContato,
   limparFiltros,
   filtrosAtivos,
+  onFiltrosPdfChange,
 }: FiltrosAtividadesProps) {
-  const [leadComboAberto, setLeadComboAberto] = useState(false)
-  const [contatoComboAberto, setContatoComboAberto] = useState(false)
+  const opcoesStatus = useMemo<OpcaoFiltroMultipla[]>(
+    () => STATUS_ATIVIDADE.map((s) => ({ valor: s, rotulo: ROTULO_STATUS_ATIVIDADE[s] })),
+    [],
+  )
+  const opcoesLead = useMemo<OpcaoFiltroMultipla[]>(
+    () =>
+      leadsComAtividade.map((d) => ({
+        valor: d.id,
+        rotulo: d.empresa || d.title,
+      })),
+    [leadsComAtividade],
+  )
+  const opcoesContato = useMemo<OpcaoFiltroMultipla[]>(
+    () => contatosComAtividade.map((c) => ({ valor: c.id, rotulo: c.name })),
+    [contatosComAtividade],
+  )
 
-  const rotuloLead =
-    leadFiltro !== 'todos' ? nomeLead(leadFiltro) || 'Lead selecionado' : 'Todos os leads'
-  const rotuloContato =
-    contatoFiltro !== 'todos'
-      ? nomeContato(contatoFiltro) || 'Contato selecionado'
-      : 'Todos os contatos'
+  // Rótulos dos filtros ativos (usados no PDF)
+  const filtroStatusPdf = rotulosSelecionados(opcoesStatus, statusSelecionados)
+  const filtroLeadPdf = rotulosSelecionados(opcoesLead, leadSelecionados)
+  const filtroContatoPdf = rotulosSelecionados(opcoesContato, contatoSelecionados)
+  const filtrosPdf = useMemo(
+    () =>
+      [
+        filtroStatusPdf ? `Status: ${filtroStatusPdf}` : '',
+        filtroLeadPdf ? `Lead: ${filtroLeadPdf}` : '',
+        filtroContatoPdf ? `Contato: ${filtroContatoPdf}` : '',
+        prazoDe ? `Prazo de: ${prazoDe}` : '',
+        prazoAte ? `Prazo até: ${prazoAte}` : '',
+      ].filter(Boolean),
+    [filtroStatusPdf, filtroLeadPdf, filtroContatoPdf, prazoDe, prazoAte],
+  )
+
+  useEffect(() => {
+    onFiltrosPdfChange?.(filtrosPdf)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filtrosPdf])
 
   return (
     <div className="p-4 bg-white rounded-2xl border border-slate-200/80 shadow-sm grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3 items-end">
@@ -83,149 +94,40 @@ export function FiltrosAtividades({
         <Label htmlFor="f_status" className="text-slate-700 font-semibold text-xs">
           Status
         </Label>
-        <Select value={statusFiltro} onValueChange={onStatusChange}>
-          <SelectTrigger id="f_status">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="todos">Todos</SelectItem>
-            {STATUS_ATIVIDADE.map((s) => (
-              <SelectItem key={s} value={s}>
-                {ROTULO_STATUS_ATIVIDADE[s]}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <FiltroMultiplaEscolha
+          rotulo="Status"
+          opcoes={opcoesStatus}
+          selecionados={statusSelecionados}
+          onChange={onStatusChange}
+        />
       </div>
 
       <div className="space-y-1.5">
         <Label htmlFor="f_lead" className="text-slate-700 font-semibold text-xs">
           Lead
         </Label>
-        <Popover open={leadComboAberto} onOpenChange={setLeadComboAberto}>
-          <PopoverTrigger asChild>
-            <Button
-              id="f_lead"
-              variant="outline"
-              role="combobox"
-              aria-expanded={leadComboAberto}
-              className="w-full justify-between font-normal h-10"
-            >
-              <span className="truncate">{rotuloLead}</span>
-              <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
-            </Button>
-          </PopoverTrigger>
-          <PopoverContent className="w-72 p-0" align="start">
-            <Command>
-              <CommandInput placeholder="Buscar lead…" />
-              <CommandList>
-                <CommandEmpty>Nenhum lead encontrado.</CommandEmpty>
-                <CommandGroup>
-                  <CommandItem
-                    value="todos"
-                    onSelect={() => {
-                      onLeadChange('todos')
-                      setLeadComboAberto(false)
-                    }}
-                  >
-                    <Check
-                      className={cn(
-                        'mr-2 h-4 w-4',
-                        leadFiltro === 'todos' ? 'opacity-100' : 'opacity-0',
-                      )}
-                    />
-                    Todos os leads
-                  </CommandItem>
-                </CommandGroup>
-                <CommandGroup heading="Leads com atividade">
-                  {leadsComAtividade.map((d) => (
-                    <CommandItem
-                      key={d.id}
-                      value={d.empresa || d.title}
-                      onSelect={() => {
-                        onLeadChange(d.id)
-                        setLeadComboAberto(false)
-                      }}
-                    >
-                      <Check
-                        className={cn(
-                          'mr-2 h-4 w-4',
-                          leadFiltro === d.id ? 'opacity-100' : 'opacity-0',
-                        )}
-                      />
-                      <span className="truncate">{d.empresa || d.title}</span>
-                    </CommandItem>
-                  ))}
-                </CommandGroup>
-              </CommandList>
-            </Command>
-          </PopoverContent>
-        </Popover>
+        <FiltroMultiplaEscolha
+          rotulo="Lead"
+          opcoes={opcoesLead}
+          selecionados={leadSelecionados}
+          onChange={onLeadChange}
+          rotuloVazio="Todos os leads"
+          comBusca
+        />
       </div>
 
       <div className="space-y-1.5">
         <Label htmlFor="f_contato" className="text-slate-700 font-semibold text-xs">
           Contato
         </Label>
-        <Popover open={contatoComboAberto} onOpenChange={setContatoComboAberto}>
-          <PopoverTrigger asChild>
-            <Button
-              id="f_contato"
-              variant="outline"
-              role="combobox"
-              aria-expanded={contatoComboAberto}
-              className="w-full justify-between font-normal h-10"
-            >
-              <span className="truncate">{rotuloContato}</span>
-              <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
-            </Button>
-          </PopoverTrigger>
-          <PopoverContent className="w-72 p-0" align="start">
-            <Command>
-              <CommandInput placeholder="Buscar contato…" />
-              <CommandList>
-                <CommandEmpty>Nenhum contato encontrado.</CommandEmpty>
-                <CommandGroup>
-                  <CommandItem
-                    value="todos"
-                    onSelect={() => {
-                      onContatoChange('todos')
-                      setContatoComboAberto(false)
-                    }}
-                  >
-                    <Check
-                      className={cn(
-                        'mr-2 h-4 w-4',
-                        contatoFiltro === 'todos' ? 'opacity-100' : 'opacity-0',
-                      )}
-                    />
-                    Todos os contatos
-                  </CommandItem>
-                </CommandGroup>
-                <CommandGroup heading="Contatos com atividade">
-                  {contatosComAtividade.map((c) => (
-                    <CommandItem
-                      key={c.id}
-                      value={c.name}
-                      onSelect={() => {
-                        onContatoChange(c.id)
-                        setContatoComboAberto(false)
-                      }}
-                    >
-                      <Check
-                        className={cn(
-                          'mr-2 h-4 w-4',
-                          contatoFiltro === c.id ? 'opacity-100' : 'opacity-0',
-                        )}
-                      />
-                      <span className="truncate">{c.name}</span>
-                    </CommandItem>
-                  ))}
-                </CommandGroup>
-              </CommandList>
-            </Command>
-          </PopoverContent>
-        </Popover>
+        <FiltroMultiplaEscolha
+          rotulo="Contato"
+          opcoes={opcoesContato}
+          selecionados={contatoSelecionados}
+          onChange={onContatoChange}
+          rotuloVazio="Todos os contatos"
+          comBusca
+        />
       </div>
 
       <div className="space-y-1.5">

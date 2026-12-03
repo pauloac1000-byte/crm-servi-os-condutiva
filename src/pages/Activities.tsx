@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from 'react'
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { getActivities, toggleActivityStatus, deleteActivity } from '@/services/activities'
 import { useAuth } from '@/hooks/use-auth'
 import { getContacts } from '@/services/contacts'
@@ -28,6 +28,7 @@ import { BotaoExportarPdf } from '@/components/BotaoExportarPdf'
 import { gerarPdfPadrao, type PdfSessao } from '@/lib/pdf-generico'
 import { useRealtime } from '@/hooks/use-realtime'
 import { FiltrosAtividades } from '@/components/FiltrosAtividades'
+import { valorDentroDoFiltro } from '@/components/FiltroMultiplaEscolha'
 import { compararTexto } from '@/lib/ordenacao-alfabetica'
 import { toast } from 'sonner'
 
@@ -40,23 +41,24 @@ export default function Activities() {
   const [activityToEdit, setActivityToEdit] = useState<Activity | null>(null)
 
   // Filtros client-side (barra acima da lista), aplicados dentro da aba ativa.
-  const [statusFiltro, setStatusFiltro] = useState('todos')
-  const [leadFiltro, setLeadFiltro] = useState('todos')
-  const [contatoFiltro, setContatoFiltro] = useState('todos')
+  // Status/Lead/Contato são seleção múltipla: array vazio = sem filtro.
+  const [statusSelecionados, setStatusSelecionados] = useState<string[]>([])
+  const [leadSelecionados, setLeadSelecionados] = useState<string[]>([])
+  const [contatoSelecionados, setContatoSelecionados] = useState<string[]>([])
   const [prazoDe, setPrazoDe] = useState('')
   const [prazoAte, setPrazoAte] = useState('')
 
   const filtrosAtivos =
-    statusFiltro !== 'todos' ||
-    leadFiltro !== 'todos' ||
-    contatoFiltro !== 'todos' ||
+    statusSelecionados.length > 0 ||
+    leadSelecionados.length > 0 ||
+    contatoSelecionados.length > 0 ||
     prazoDe !== '' ||
     prazoAte !== ''
 
   const limparFiltros = () => {
-    setStatusFiltro('todos')
-    setLeadFiltro('todos')
-    setContatoFiltro('todos')
+    setStatusSelecionados([])
+    setLeadSelecionados([])
+    setContatoSelecionados([])
     setPrazoDe('')
     setPrazoAte('')
   }
@@ -103,7 +105,7 @@ export default function Activities() {
   const pending = activities.filter((a) => !isStatusEncerrado(a.status))
   const completed = activities.filter((a) => isStatusEncerrado(a.status))
 
-  // Leads e contatos que têm pelo menos uma atividade vinculada (opções dos comboboxes).
+  // Leads e contatos que têm pelo menos uma atividade vinculada (opções dos filtros).
   const leadsComAtividade = useMemo(
     () =>
       deals
@@ -119,29 +121,17 @@ export default function Activities() {
     [contacts, activities],
   )
 
-  const nomeLead = useCallback(
-    (id: string) => {
-      const d = deals.find((x) => x.id === id)
-      return d ? d.empresa || d.title : ''
-    },
-    [deals],
-  )
-  const nomeContato = useCallback(
-    (id: string) => contacts.find((c) => c.id === id)?.name || '',
-    [contacts],
-  )
-
   const atendeFiltros = useCallback(
     (a: Activity) => {
-      if (statusFiltro !== 'todos' && a.status !== statusFiltro) return false
-      if (leadFiltro !== 'todos' && a.deal !== leadFiltro) return false
-      if (contatoFiltro !== 'todos' && a.contact !== contatoFiltro) return false
+      if (!valorDentroDoFiltro(statusSelecionados, a.status)) return false
+      if (!valorDentroDoFiltro(leadSelecionados, a.deal)) return false
+      if (!valorDentroDoFiltro(contatoSelecionados, a.contact)) return false
       if ((prazoDe !== '' || prazoAte !== '') && !a.due_date) return false
       if (prazoDe !== '' && a.due_date! < prazoDe) return false
       if (prazoAte !== '' && a.due_date! > prazoAte) return false
       return true
     },
-    [statusFiltro, leadFiltro, contatoFiltro, prazoDe, prazoAte],
+    [statusSelecionados, leadSelecionados, contatoSelecionados, prazoDe, prazoAte],
   )
 
   const pendingFiltradas = useMemo(() => pending.filter(atendeFiltros), [pending, atendeFiltros])
@@ -149,6 +139,14 @@ export default function Activities() {
     () => completed.filter(atendeFiltros),
     [completed, atendeFiltros],
   )
+
+  // Cabeçalho do PDF: filtros ativos (atualizados pela barra de filtros)
+  const [filtrosPdf, setFiltrosPdf] = useState<string[]>([])
+  const filtrosPdfRef = useRef<string[]>([])
+  const onFiltrosPdfChange = useCallback((f: string[]) => {
+    filtrosPdfRef.current = f
+    setFiltrosPdf(f)
+  }, [])
 
   const getTypeIcon = (type: string) => {
     switch (type) {
@@ -282,18 +280,26 @@ export default function Activities() {
         <div className="flex items-center gap-2">
           <BotaoExportarPdf
             aoGerar={async () => {
+              // PDF sai da LISTA FILTRADA da aba Pendentes + Concluídas
+              const lista = [...pendingFiltradas, ...completedFiltradas]
               const resumo: PdfSessao[] = [
                 {
                   titulo: 'Resumo',
                   linhas: [
-                    { header: 'Total de atividades', valor: String(activities.length) },
-                    { header: 'Pendentes', valor: String(pending.length) },
-                    { header: 'Concluídas', valor: String(completed.length) },
+                    { header: 'Total de atividades', valor: String(lista.length) },
+                    {
+                      header: 'Pendentes (no filtro)',
+                      valor: String(pendingFiltradas.length),
+                    },
+                    {
+                      header: 'Concluídas (no filtro)',
+                      valor: String(completedFiltradas.length),
+                    },
                   ],
                 },
               ]
               const colunas = ['Atividade', 'Tipo', 'Contato', 'Negócio', 'Prazo', 'Status']
-              const linhas = activities.map((a) => [
+              const linhas = lista.map((a) => [
                 a.title,
                 a.type,
                 a.expand?.contact?.name || '—',
@@ -303,7 +309,7 @@ export default function Activities() {
               ])
               await gerarPdfPadrao({
                 titulo: 'Atividades & Tarefas',
-                filtros: [],
+                filtros: filtrosPdfRef.current,
                 resumo,
                 colunas,
                 linhas,
@@ -324,22 +330,21 @@ export default function Activities() {
       </div>
 
       <FiltrosAtividades
-        statusFiltro={statusFiltro}
-        onStatusChange={setStatusFiltro}
-        leadFiltro={leadFiltro}
-        onLeadChange={setLeadFiltro}
-        contatoFiltro={contatoFiltro}
-        onContatoChange={setContatoFiltro}
+        statusSelecionados={statusSelecionados}
+        onStatusChange={setStatusSelecionados}
+        leadSelecionados={leadSelecionados}
+        onLeadChange={setLeadSelecionados}
+        contatoSelecionados={contatoSelecionados}
+        onContatoChange={setContatoSelecionados}
         prazoDe={prazoDe}
         onPrazoDeChange={setPrazoDe}
         prazoAte={prazoAte}
         onPrazoAteChange={setPrazoAte}
         leadsComAtividade={leadsComAtividade}
         contatosComAtividade={contatosComAtividade}
-        nomeLead={nomeLead}
-        nomeContato={nomeContato}
         limparFiltros={limparFiltros}
         filtrosAtivos={filtrosAtivos}
+        onFiltrosPdfChange={onFiltrosPdfChange}
       />
 
       <Tabs defaultValue="pending" className="w-full">
