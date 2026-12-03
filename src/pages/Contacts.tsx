@@ -5,12 +5,10 @@ import { Contact } from '@/types/crm'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
+  FiltroMultiplaEscolha,
+  rotulosSelecionados,
+  valorDentroDoFiltro,
+} from '@/components/FiltroMultiplaEscolha'
 import { Badge } from '@/components/ui/badge'
 import {
   ColumnFilter,
@@ -32,7 +30,7 @@ export default function Contacts() {
   const { isAdmin } = useAuth()
   const [contacts, setContacts] = useState<Contact[]>([])
   const [search, setSearch] = useState('')
-  const [statusFilter, setStatusFilter] = useState<string>('all')
+  const [statusSelecionados, setStatusSelecionados] = useState<string[]>([])
   const [contactModalOpen, setContactModalOpen] = useState(false)
   const [contactToEdit, setContactToEdit] = useState<Contact | null>(null)
   const [selectedContactDetail, setSelectedContactDetail] = useState<Contact | null>(null)
@@ -69,6 +67,13 @@ export default function Contacts() {
   }
 
   // Filtro por coluna (seleção múltipla): coluna sem seleção = sem filtro
+  const OPCOES_STATUS_CONTATO = [
+    { valor: 'lead', rotulo: 'Lead' },
+    { valor: 'prospect', rotulo: 'Prospect' },
+    { valor: 'cliente', rotulo: 'Cliente' },
+    { valor: 'inativo', rotulo: 'Inativo' },
+  ]
+
   const valorColuna = (contato: Contact, id: ColunaFiltravelId): string => {
     switch (id) {
       case 'nome':
@@ -96,7 +101,7 @@ export default function Contacts() {
       (c.cidade || '').toLowerCase().includes(search.toLowerCase()) ||
       (c.estado || '').toLowerCase().includes(search.toLowerCase())
 
-    const matchesStatus = statusFilter === 'all' || c.status === statusFilter
+    const matchesStatus = valorDentroDoFiltro(statusSelecionados, c.status)
 
     const matchesColunas = filtrosColuna.every((f) => {
       if (f.valores.length === 0) return true
@@ -110,11 +115,13 @@ export default function Contacts() {
 
   const limparFiltros = () => {
     setSearch('')
-    setStatusFilter('all')
+    setStatusSelecionados([])
     setFiltrosColuna((atual) => atual.map((f) => ({ ...f, valores: [] })))
   }
   const temFiltroAtivo =
-    search !== '' || statusFilter !== 'all' || filtrosColuna.some((f) => f.valores.length > 0)
+    search !== '' ||
+    statusSelecionados.length > 0 ||
+    filtrosColuna.some((f) => f.valores.length > 0)
 
   const statusColors: Record<string, string> = {
     cliente: 'bg-emerald-50 text-emerald-700 border-emerald-200',
@@ -127,7 +134,8 @@ export default function Contacts() {
   const filtrosAtivos = useMemo(() => {
     const parts: string[] = []
     if (search) parts.push(`Busca: "${search}"`)
-    if (statusFilter !== 'all') parts.push(`Status: ${statusFilter}`)
+    if (statusSelecionados.length > 0)
+      parts.push(`Status: ${rotulosSelecionados(OPCOES_STATUS_CONTATO, statusSelecionados)}`)
     for (const f of filtrosColuna) {
       if (f.valores.length > 0) {
         const rotulo = COLUNAS_FILTRAVEIS_CONTATOS.find((c) => c.id === f.id)?.rotulo ?? f.id
@@ -135,7 +143,7 @@ export default function Contacts() {
       }
     }
     return parts
-  }, [search, statusFilter, filtrosColuna])
+  }, [search, statusSelecionados, filtrosColuna])
 
   const handleExportarPdf = async () => {
     const porStatus: Record<string, number> = {}
@@ -204,18 +212,14 @@ export default function Contacts() {
           />
         </div>
 
-        <Select value={statusFilter} onValueChange={setStatusFilter}>
-          <SelectTrigger className="w-full sm:w-44 bg-slate-50">
-            <SelectValue placeholder="Status do CRM" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">Todos os status</SelectItem>
-            <SelectItem value="lead">Lead</SelectItem>
-            <SelectItem value="prospect">Prospect</SelectItem>
-            <SelectItem value="cliente">Cliente</SelectItem>
-            <SelectItem value="inativo">Inativo</SelectItem>
-          </SelectContent>
-        </Select>
+        <FiltroMultiplaEscolha
+          rotulo="Status do CRM"
+          opcoes={OPCOES_STATUS_CONTATO}
+          selecionados={statusSelecionados}
+          onChange={setStatusSelecionados}
+          rotuloVazio="Todos os status"
+          className="w-full sm:w-44"
+        />
       </div>
 
       <div className="flex items-center justify-between gap-3 flex-wrap">

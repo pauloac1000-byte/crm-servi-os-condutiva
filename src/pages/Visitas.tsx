@@ -8,13 +8,7 @@ import { VisitaComercial, Contact, Deal, User } from '@/types/crm'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
+
 import {
   Plus,
   Car,
@@ -33,18 +27,12 @@ import { getConfiguracoes } from '@/services/configuracoes'
 import { useRealtime } from '@/hooks/use-realtime'
 import { useEficienciaComercial } from '@/hooks/use-eficiencia-comercial'
 import { compararTexto, tempoData } from '@/lib/ordenacao-alfabetica'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import {
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from '@/components/ui/command'
-import { Check, ChevronsUpDown } from 'lucide-react'
-import { cn } from '@/lib/utils'
 import { toast } from 'sonner'
+import {
+  FiltroMultiplaEscolha,
+  valorDentroDoFiltro,
+  rotulosSelecionados,
+} from '@/components/FiltroMultiplaEscolha'
 import { BotaoExportarPdf } from '@/components/BotaoExportarPdf'
 import { gerarPdfPadrao, type PdfSessao } from '@/lib/pdf-generico'
 import {
@@ -53,8 +41,17 @@ import {
   CLASSE_STATUS_VISITA,
   statusVisita,
 } from '@/lib/status-visita'
-import type { StatusVisita } from '@/types/crm'
 import { TrendingUp } from 'lucide-react'
+
+const OPCOES_STATUS_VISITA = STATUS_VISITA.map((s) => ({
+  valor: s,
+  rotulo: ROTULO_STATUS_VISITA[s],
+}))
+
+const OPCOES_TIPO_VISITA = [
+  { valor: 'presencial', rotulo: 'Presencial' },
+  { valor: 'remota', rotulo: 'Remota' },
+]
 
 export default function Visitas() {
   const { user } = useAuth()
@@ -71,11 +68,10 @@ export default function Visitas() {
   // Filtros: período (intervalo de datas), responsável, lead e tipo de visita
   const [dataDe, setDataDe] = useState('')
   const [dataAte, setDataAte] = useState('')
-  const [responsavelFiltro, setResponsavelFiltro] = useState('todos')
-  const [leadFiltro, setLeadFiltro] = useState('todos')
-  const [tipoFiltro, setTipoFiltro] = useState('todos')
-  const [statusFiltro, setStatusFiltro] = useState<'todos' | StatusVisita>('todos')
-  const [leadComboAberto, setLeadComboAberto] = useState(false)
+  const [responsavelSelecionados, setResponsavelSelecionados] = useState<string[]>([])
+  const [leadSelecionados, setLeadSelecionados] = useState<string[]>([])
+  const [tipoSelecionados, setTipoSelecionados] = useState<string[]>([])
+  const [statusSelecionados, setStatusSelecionados] = useState<string[]>([])
 
   const loadData = async () => {
     try {
@@ -121,10 +117,10 @@ export default function Visitas() {
         .filter((v) => {
           if (dataDe && v.data && v.data < `${dataDe} 00:00:00.000Z`) return false
           if (dataAte && v.data && v.data > `${dataAte} 23:59:59.000Z`) return false
-          if (responsavelFiltro !== 'todos' && v.responsavel !== responsavelFiltro) return false
-          if (leadFiltro !== 'todos' && v.contato !== leadFiltro) return false
-          if (tipoFiltro !== 'todos' && v.tipo !== tipoFiltro) return false
-          if (statusFiltro !== 'todos' && statusVisita(v) !== statusFiltro) return false
+          if (!valorDentroDoFiltro(responsavelSelecionados, v.responsavel)) return false
+          if (!valorDentroDoFiltro(leadSelecionados, v.contato)) return false
+          if (!valorDentroDoFiltro(tipoSelecionados, v.tipo)) return false
+          if (!valorDentroDoFiltro(statusSelecionados, statusVisita(v))) return false
           return true
         })
         // Ordem inicial: lead/empresa de A a Z; dentro do mesmo lead, data mais recente primeiro
@@ -137,7 +133,15 @@ export default function Visitas() {
           return tempoData(b.data) - tempoData(a.data)
         })
     )
-  }, [visitas, dataDe, dataAte, responsavelFiltro, leadFiltro, tipoFiltro, statusFiltro])
+  }, [
+    visitas,
+    dataDe,
+    dataAte,
+    responsavelSelecionados,
+    leadSelecionados,
+    tipoSelecionados,
+    statusSelecionados,
+  ])
 
   const custoTotalPeriodo = useMemo(
     () => visitasFiltradas.reduce((soma, v) => soma + (v.custo_total || 0), 0),
@@ -148,9 +152,13 @@ export default function Visitas() {
   const eficiencia = useEficienciaComercial({
     dataDe,
     dataAte,
-    responsavel: responsavelFiltro,
-    lead: leadFiltro,
-    tipo: tipoFiltro as 'presencial' | 'remota' | 'todos',
+    // Recorte único para os indicadores: só quando exatamente 1 opção está
+    // marcada; com 2 ou mais, os indicadores calculam sobre o conjunto do
+    // período sem recorte único (as fórmulas de eficiencia.ts não mudam).
+    responsavel: responsavelSelecionados.length === 1 ? responsavelSelecionados[0] : 'todos',
+    lead: leadSelecionados.length === 1 ? leadSelecionados[0] : 'todos',
+    tipo:
+      tipoSelecionados.length === 1 ? (tipoSelecionados[0] as 'presencial' | 'remota') : 'todos',
   })
   // recarrega os indicadores junto com os dados (tempo real)
   useEffect(() => {
@@ -171,25 +179,22 @@ export default function Visitas() {
     return c ? c.company || c.name : ''
   }
 
-  const rotuloLeadFiltro =
-    leadFiltro !== 'todos' ? nomeLead(leadFiltro) || 'Lead selecionado' : 'Todos os leads'
-
   const limparFiltros = () => {
     setDataDe('')
     setDataAte('')
-    setResponsavelFiltro('todos')
-    setLeadFiltro('todos')
-    setTipoFiltro('todos')
-    setStatusFiltro('todos')
+    setResponsavelSelecionados([])
+    setLeadSelecionados([])
+    setTipoSelecionados([])
+    setStatusSelecionados([])
   }
 
   const filtrosAtivos =
     !!dataDe ||
     !!dataAte ||
-    responsavelFiltro !== 'todos' ||
-    leadFiltro !== 'todos' ||
-    tipoFiltro !== 'todos' ||
-    statusFiltro !== 'todos'
+    responsavelSelecionados.length > 0 ||
+    leadSelecionados.length > 0 ||
+    tipoSelecionados.length > 0 ||
+    statusSelecionados.length > 0
 
   const formatCurrency = (val: number) =>
     new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(val)
@@ -269,16 +274,25 @@ export default function Visitas() {
               const filtrosPdf: string[] = []
               if (dataDe) filtrosPdf.push(`Período a partir de ${dataDe}`)
               if (dataAte) filtrosPdf.push(`Período até ${dataAte}`)
-              if (responsavelFiltro !== 'todos') {
-                const u = users.find((x) => x.id === responsavelFiltro)
-                filtrosPdf.push(`Responsável: ${u?.name || u?.email || responsavelFiltro}`)
+              if (responsavelSelecionados.length > 0) {
+                const nomes = responsavelSelecionados.map((id) => {
+                  const u = users.find((x) => x.id === id)
+                  return u?.name || u?.email || id
+                })
+                filtrosPdf.push(`Responsável: ${nomes.join(', ')}`)
               }
-              if (leadFiltro !== 'todos')
-                filtrosPdf.push(`Lead: ${nomeLead(leadFiltro) || leadFiltro}`)
-              if (tipoFiltro !== 'todos')
-                filtrosPdf.push(`Tipo: ${tipoFiltro === 'presencial' ? 'Presencial' : 'Remota'}`)
-              if (statusFiltro !== 'todos')
-                filtrosPdf.push(`Status: ${ROTULO_STATUS_VISITA[statusFiltro]}`)
+              if (leadSelecionados.length > 0)
+                filtrosPdf.push(
+                  `Lead: ${leadSelecionados.map((id) => nomeLead(id) || id).join(', ')}`,
+                )
+              if (tipoSelecionados.length > 0)
+                filtrosPdf.push(
+                  `Tipo: ${rotulosSelecionados(OPCOES_TIPO_VISITA, tipoSelecionados)}`,
+                )
+              if (statusSelecionados.length > 0)
+                filtrosPdf.push(
+                  `Status: ${rotulosSelecionados(OPCOES_STATUS_VISITA, statusSelecionados)}`,
+                )
               await gerarPdfPadrao({
                 titulo: 'Visitas Comerciais',
                 filtros: filtrosPdf,
@@ -383,122 +397,50 @@ export default function Visitas() {
           <Label htmlFor="f_resp" className="text-slate-700 font-semibold text-xs">
             Responsável
           </Label>
-          <Select value={responsavelFiltro} onValueChange={setResponsavelFiltro}>
-            <SelectTrigger id="f_resp">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="todos">Todos</SelectItem>
-              {users.map((u) => (
-                <SelectItem key={u.id} value={u.id}>
-                  {u.name || u.email}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <FiltroMultiplaEscolha
+            rotulo="Responsável"
+            opcoes={users.map((u) => ({ valor: u.id, rotulo: u.name || u.email }))}
+            selecionados={responsavelSelecionados}
+            onChange={setResponsavelSelecionados}
+            comBusca
+          />
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="f_lead" className="text-slate-700 font-semibold text-xs">
             Lead
           </Label>
-          <Popover open={leadComboAberto} onOpenChange={setLeadComboAberto}>
-            <PopoverTrigger asChild>
-              <Button
-                id="f_lead"
-                variant="outline"
-                role="combobox"
-                aria-expanded={leadComboAberto}
-                className="w-full justify-between font-normal h-10"
-              >
-                <span className="truncate">{rotuloLeadFiltro}</span>
-                <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
-              </Button>
-            </PopoverTrigger>
-            <PopoverContent className="w-72 p-0" align="start">
-              <Command>
-                <CommandInput placeholder="Buscar lead…" />
-                <CommandList>
-                  <CommandEmpty>Nenhum lead encontrado.</CommandEmpty>
-                  <CommandGroup>
-                    <CommandItem
-                      value="todos"
-                      onSelect={() => {
-                        setLeadFiltro('todos')
-                        setLeadComboAberto(false)
-                      }}
-                    >
-                      <Check
-                        className={cn(
-                          'mr-2 h-4 w-4',
-                          leadFiltro === 'todos' ? 'opacity-100' : 'opacity-0',
-                        )}
-                      />
-                      Todos os leads
-                    </CommandItem>
-                  </CommandGroup>
-                  <CommandGroup heading="Leads com visita registrada">
-                    {leadsComVisita.map((c) => (
-                      <CommandItem
-                        key={c.id}
-                        value={`${c.company || c.name} ${c.name}`}
-                        onSelect={() => {
-                          setLeadFiltro(c.id)
-                          setLeadComboAberto(false)
-                        }}
-                      >
-                        <Check
-                          className={cn(
-                            'mr-2 h-4 w-4',
-                            leadFiltro === c.id ? 'opacity-100' : 'opacity-0',
-                          )}
-                        />
-                        <span className="truncate">
-                          {c.company || c.name}
-                          {c.company && c.name ? ` — ${c.name}` : ''}
-                        </span>
-                      </CommandItem>
-                    ))}
-                  </CommandGroup>
-                </CommandList>
-              </Command>
-            </PopoverContent>
-          </Popover>
+          <FiltroMultiplaEscolha
+            rotulo="Lead"
+            opcoes={leadsComVisita.map((c) => ({
+              valor: c.id,
+              rotulo: c.company ? `${c.company}${c.name ? ` — ${c.name}` : ''}` : c.name,
+            }))}
+            selecionados={leadSelecionados}
+            onChange={setLeadSelecionados}
+            comBusca
+          />
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="f_tipo" className="text-slate-700 font-semibold text-xs">
             Tipo de visita
           </Label>
-          <Select value={tipoFiltro} onValueChange={setTipoFiltro}>
-            <SelectTrigger id="f_tipo">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="todos">Todos</SelectItem>
-              <SelectItem value="presencial">Presencial</SelectItem>
-              <SelectItem value="remota">Remoto</SelectItem>
-            </SelectContent>
-          </Select>
+          <FiltroMultiplaEscolha
+            rotulo="Tipo de visita"
+            opcoes={OPCOES_TIPO_VISITA}
+            selecionados={tipoSelecionados}
+            onChange={setTipoSelecionados}
+          />
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="f_status" className="text-slate-700 font-semibold text-xs">
             Status
           </Label>
-          <Select
-            value={statusFiltro}
-            onValueChange={(val) => setStatusFiltro(val as 'todos' | StatusVisita)}
-          >
-            <SelectTrigger id="f_status">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="todos">Todos</SelectItem>
-              {STATUS_VISITA.map((s) => (
-                <SelectItem key={s} value={s}>
-                  {ROTULO_STATUS_VISITA[s]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <FiltroMultiplaEscolha
+            rotulo="Status"
+            opcoes={OPCOES_STATUS_VISITA}
+            selecionados={statusSelecionados}
+            onChange={setStatusSelecionados}
+          />
         </div>
         <div className="space-y-1.5">
           <Label className="text-slate-700 font-semibold text-xs opacity-0 select-none">

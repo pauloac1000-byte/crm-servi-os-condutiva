@@ -9,14 +9,12 @@ import { Contrato, Contact, Deal, MovimentoReceita } from '@/types/crm'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
 import { Search, Plus, Trash2, Edit2, FileText, TrendingUp, Wrench, Download } from 'lucide-react'
+import {
+  FiltroMultiplaEscolha,
+  valorDentroDoFiltro,
+  rotulosSelecionados,
+} from '@/components/FiltroMultiplaEscolha'
 import { baixarCsv, linhaCsv, montarCsv, nomeArquivoCsv } from '@/lib/exportar-csv'
 import { ContratoModal } from '@/components/ContratoModal'
 import { MovimentoReceitaModal } from '@/components/MovimentoReceitaModal'
@@ -33,7 +31,7 @@ export default function Contratos() {
   const [deals, setDeals] = useState<Deal[]>([])
   const [responsavelId, setResponsavelId] = useState<string>('')
   const [search, setSearch] = useState('')
-  const [statusFilter, setStatusFilter] = useState<string>('all')
+  const [statusSelecionados, setStatusSelecionados] = useState<string[]>([])
   const [dataInicio, setDataInicio] = useState('')
   const [dataFim, setDataFim] = useState('')
   const [modalOpen, setModalOpen] = useState(false)
@@ -103,7 +101,7 @@ export default function Contratos() {
     const matchesSearch =
       (c.expand?.cliente?.name || '').toLowerCase().includes(search.toLowerCase()) ||
       (c.expand?.negocio?.title || '').toLowerCase().includes(search.toLowerCase())
-    const matchesStatus = statusFilter === 'all' || c.status === statusFilter
+    const matchesStatus = valorDentroDoFiltro(statusSelecionados, c.status)
     const inicio = c.data_inicio ? new Date(c.data_inicio).getTime() : null
     const dentroInicio =
       !dataInicio || (inicio !== null && inicio >= new Date(dataInicio + 'T00:00:00').getTime())
@@ -115,6 +113,12 @@ export default function Contratos() {
   const receitaMensal = filtered
     .filter((c) => c.status === 'ativo')
     .reduce((s, c) => s + (c.valor_mensal || 0), 0)
+
+  const OPCOES_STATUS_CONTRATO = [
+    { valor: 'ativo', rotulo: 'Ativo' },
+    { valor: 'suspenso', rotulo: 'Suspenso' },
+    { valor: 'encerrado', rotulo: 'Encerrado' },
+  ]
 
   const badgeStatus = (status?: string) => {
     switch (status) {
@@ -193,7 +197,10 @@ export default function Contratos() {
               ])
               const filtrosAtivos: string[] = []
               if (search) filtrosAtivos.push(`Busca: "${search}"`)
-              if (statusFilter !== 'all') filtrosAtivos.push(`Status: ${statusFilter}`)
+              if (statusSelecionados.length > 0)
+                filtrosAtivos.push(
+                  `Status: ${rotulosSelecionados(OPCOES_STATUS_CONTRATO, statusSelecionados)}`,
+                )
               if (dataInicio) filtrosAtivos.push(`Início a partir de ${dataInicio}`)
               if (dataFim) filtrosAtivos.push(`Início até ${dataFim}`)
               await gerarPdfPadrao({
@@ -296,17 +303,14 @@ export default function Contratos() {
           />
         </div>
         <div className="flex items-center gap-2 w-full sm:w-auto flex-wrap">
-          <Select value={statusFilter} onValueChange={setStatusFilter}>
-            <SelectTrigger className="w-full sm:w-40 bg-slate-50">
-              <SelectValue placeholder="Status" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">Todos os status</SelectItem>
-              <SelectItem value="ativo">Ativo</SelectItem>
-              <SelectItem value="suspenso">Suspenso</SelectItem>
-              <SelectItem value="encerrado">Encerrado</SelectItem>
-            </SelectContent>
-          </Select>
+          <FiltroMultiplaEscolha
+            rotulo="Status"
+            rotuloVazio="Todos os status"
+            opcoes={OPCOES_STATUS_CONTRATO}
+            selecionados={statusSelecionados}
+            onChange={setStatusSelecionados}
+            className="w-full sm:w-40"
+          />
           <Input
             type="date"
             className="bg-slate-50 border-slate-200 w-full sm:w-40"

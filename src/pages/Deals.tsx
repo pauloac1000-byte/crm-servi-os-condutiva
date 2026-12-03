@@ -13,6 +13,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Badge } from '@/components/ui/badge'
+import { FiltroMultiplaEscolha, rotulosSelecionados } from '@/components/FiltroMultiplaEscolha'
 import {
   ColumnFilter,
   COLUNAS_FILTRAVEIS,
@@ -20,6 +21,7 @@ import {
   type ColunaFiltravelId,
   type FiltroColuna,
 } from '@/components/ColumnFilter'
+import { valorDentroDoFiltro } from '@/components/FiltroMultiplaEscolha'
 import { Search, Plus, Trash2, Edit2, Download, User as UserIcon, X } from 'lucide-react'
 import { DealModal } from '@/components/DealModal'
 import { DealDetailDrawer } from '@/components/DealDetailDrawer'
@@ -37,7 +39,7 @@ export default function Deals() {
   const [contacts, setContacts] = useState<Contact[]>([])
   const [stages, setStages] = useState<EtapaFunil[]>([])
   const [search, setSearch] = useState('')
-  const [statusFilter, setStatusFilter] = useState<string>('all')
+  const [statusSelecionados, setStatusSelecionados] = useState<string[]>([])
   const [dealModalOpen, setDealModalOpen] = useState(false)
   const [dealToEdit, setDealToEdit] = useState<Deal | null>(null)
   const [selectedDeal, setSelectedDeal] = useState<Deal | null>(null)
@@ -75,6 +77,12 @@ export default function Deals() {
     }
   }
 
+  const OPCOES_STATUS_DEAL = [
+    { valor: 'em andamento', rotulo: 'Em andamento' },
+    { valor: 'ganho', rotulo: 'Ganho' },
+    { valor: 'perdido', rotulo: 'Perdido' },
+  ]
+
   const valorColuna = (deal: Deal, id: ColunaFiltravelId): string => {
     switch (id) {
       case 'titulo':
@@ -99,7 +107,7 @@ export default function Deals() {
       const matchesSearch =
         d.title.toLowerCase().includes(search.toLowerCase()) ||
         (d.expand?.contact?.name || '').toLowerCase().includes(search.toLowerCase())
-      const matchesStatus = statusFilter === 'all' || d.status === statusFilter
+      const matchesStatus = valorDentroDoFiltro(statusSelecionados, d.status)
       const matchesColunas = filtrosColuna.every((f) => {
         if (f.valores.length === 0) return true
         return f.valores.includes(valorColuna(d, f.id))
@@ -110,15 +118,17 @@ export default function Deals() {
     arr.sort((a, b) => compararTexto(a.title, b.title))
     return arr
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [deals, search, statusFilter, filtrosColuna, stages])
+  }, [deals, search, statusSelecionados, filtrosColuna, stages])
 
   const limparFiltros = () => {
     setSearch('')
-    setStatusFilter('all')
+    setStatusSelecionados([])
     setFiltrosColuna((atual) => atual.map((f) => ({ ...f, valores: [] })))
   }
   const temFiltroAtivo =
-    search !== '' || statusFilter !== 'all' || filtrosColuna.some((f) => f.valores.length > 0)
+    search !== '' ||
+    statusSelecionados.length > 0 ||
+    filtrosColuna.some((f) => f.valores.length > 0)
 
   // ── Exportação PDF: descrição dos filtros ativos na tela ──────────────────
   const rotulosEtapa: Record<string, string> = useMemo(
@@ -128,7 +138,8 @@ export default function Deals() {
   const filtrosAtivos = useMemo(() => {
     const parts: string[] = []
     if (search) parts.push(`Busca: "${search}"`)
-    if (statusFilter !== 'all') parts.push(`Status: ${statusFilter}`)
+    if (statusSelecionados.length > 0)
+      parts.push(`Status: ${rotulosSelecionados(OPCOES_STATUS_DEAL, statusSelecionados)}`)
     for (const f of filtrosColuna) {
       if (f.valores.length > 0) {
         const rotulo = COLUNAS_FILTRAVEIS.find((c) => c.id === f.id)?.rotulo ?? f.id
@@ -136,7 +147,7 @@ export default function Deals() {
       }
     }
     return parts
-  }, [search, statusFilter, filtrosColuna])
+  }, [search, statusSelecionados, filtrosColuna])
 
   const handleExportarPdf = async () => {
     // Resumo: total + distribuição por status
@@ -242,17 +253,13 @@ export default function Deals() {
           />
         </div>
 
-        <Select value={statusFilter} onValueChange={setStatusFilter}>
-          <SelectTrigger className="w-full sm:w-44 bg-slate-50">
-            <SelectValue placeholder="Status do CRM" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">Todos os status</SelectItem>
-            <SelectItem value="em andamento">Em andamento</SelectItem>
-            <SelectItem value="ganho">Ganho</SelectItem>
-            <SelectItem value="perdido">Perdido</SelectItem>
-          </SelectContent>
-        </Select>
+        <FiltroMultiplaEscolha
+          rotulo="Status"
+          opcoes={OPCOES_STATUS_DEAL}
+          selecionados={statusSelecionados}
+          onChange={setStatusSelecionados}
+          className="w-full sm:w-44"
+        />
       </div>
 
       <div className="flex items-center justify-between gap-3 flex-wrap">

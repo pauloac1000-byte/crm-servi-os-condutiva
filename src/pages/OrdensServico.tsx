@@ -9,14 +9,13 @@ import { OrdemServico, Contact, Contrato, User } from '@/types/crm'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
 import { Search, Plus, Trash2, Edit2, Wrench, Download } from 'lucide-react'
+import {
+  FiltroMultiplaEscolha,
+  valorDentroDoFiltro,
+  rotulosSelecionados,
+  type OpcaoFiltroMultipla,
+} from '@/components/FiltroMultiplaEscolha'
 import { baixarCsv, linhaCsv, montarCsv, nomeArquivoCsv } from '@/lib/exportar-csv'
 import { OrdemServicoModal } from '@/components/OrdemServicoModal'
 import { useRealtime } from '@/hooks/use-realtime'
@@ -40,9 +39,9 @@ export default function OrdensServico() {
   const [contratos, setContratos] = useState<Contrato[]>([])
   const [usuarios, setUsuarios] = useState<User[]>([])
   const [search, setSearch] = useState('')
-  const [statusFilter, setStatusFilter] = useState<string>('all')
-  const [clienteFilter, setClienteFilter] = useState<string>('all')
-  const [situacaoFilter, setSituacaoFilter] = useState<string>('all')
+  const [statusSelecionados, setStatusSelecionados] = useState<string[]>([])
+  const [clienteSelecionados, setClienteSelecionados] = useState<string[]>([])
+  const [situacaoSelecionados, setSituacaoSelecionados] = useState<string[]>([])
   const [dataInicio, setDataInicio] = useState('')
   const [dataFim, setDataFim] = useState('')
   const [modalOpen, setModalOpen] = useState(false)
@@ -87,7 +86,7 @@ export default function OrdensServico() {
   useEffect(() => {
     const situacao = searchParams.get('situacao')
     if (situacao && situacao !== 'all') {
-      setSituacaoFilter(situacao)
+      setSituacaoSelecionados([situacao])
       setSearchParams({}, { replace: true })
     }
   }, [searchParams])
@@ -104,12 +103,35 @@ export default function OrdensServico() {
     }
   }
 
-  // Opções do filtro por situação de prazo (mesma lógica de situacaoPrazoOS)
-  const SITUACAO_FILTRO_OPCOES = [
+  // Opções dos filtros de multi-seleção
+  const OPCOES_STATUS_OS: OpcaoFiltroMultipla[] = ORDEM_SERVICO_STATUS.map((s) => ({
+    valor: s,
+    rotulo: s.charAt(0).toUpperCase() + s.slice(1),
+  }))
+  const OPCOES_SITUACAO_OS: OpcaoFiltroMultipla[] = [
     { valor: 'no-prazo', rotulo: 'No prazo' },
     { valor: 'fora-prazo', rotulo: 'Fora do prazo' },
     { valor: 'vencendo', rotulo: 'Prazo vencendo/prazo estourado' },
   ]
+  const OPCOES_CLIENTE_OS: OpcaoFiltroMultipla[] = contacts.map((c) => ({
+    valor: c.id,
+    rotulo: c.name,
+  }))
+  const limparFiltros = () => {
+    setSearch('')
+    setStatusSelecionados([])
+    setClienteSelecionados([])
+    setSituacaoSelecionados([])
+    setDataInicio('')
+    setDataFim('')
+  }
+  const filtrosAtivos =
+    search !== '' ||
+    statusSelecionados.length > 0 ||
+    clienteSelecionados.length > 0 ||
+    situacaoSelecionados.length > 0 ||
+    !!dataInicio ||
+    !!dataFim
 
   // Filtro de período sobre a data de abertura (AAAA-MM-DD)
   const filtered = ordens.filter((os) => {
@@ -118,9 +140,9 @@ export default function OrdensServico() {
       (os.expand?.cliente?.name || '').toLowerCase().includes(termo) ||
       (os.descricao || '').toLowerCase().includes(termo) ||
       (os.equipamento || '').toLowerCase().includes(termo)
-    const matchesStatus = statusFilter === 'all' || os.status === statusFilter
-    const matchesCliente = clienteFilter === 'all' || os.cliente === clienteFilter
-    const matchesSituacao = situacaoFilter === 'all' || situacaoPrazoOS(os) === situacaoFilter
+    const matchesStatus = valorDentroDoFiltro(statusSelecionados, os.status)
+    const matchesCliente = valorDentroDoFiltro(clienteSelecionados, os.cliente)
+    const matchesSituacao = valorDentroDoFiltro(situacaoSelecionados, situacaoPrazoOS(os))
     const abertura = os.data_abertura ? os.data_abertura.split(' ')[0].split('T')[0] : ''
     const dentroInicio = !dataInicio || (abertura !== '' && abertura >= dataInicio)
     const dentroFim = !dataFim || (abertura !== '' && abertura <= dataFim)
@@ -217,45 +239,39 @@ export default function OrdensServico() {
           />
         </div>
         <div className="flex items-center gap-2 w-full sm:w-auto flex-wrap">
-          <Select value={statusFilter} onValueChange={setStatusFilter}>
-            <SelectTrigger className="w-full sm:w-40 bg-slate-50">
-              <SelectValue placeholder="Status" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">Todos os status</SelectItem>
-              {ORDEM_SERVICO_STATUS.map((s) => (
-                <SelectItem key={s} value={s} className="capitalize">
-                  {s}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Select value={situacaoFilter} onValueChange={setSituacaoFilter}>
-            <SelectTrigger className="w-full sm:w-52 bg-slate-50">
-              <SelectValue placeholder="Situação" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">Todas as situações</SelectItem>
-              {SITUACAO_FILTRO_OPCOES.map((op) => (
-                <SelectItem key={op.valor} value={op.valor}>
-                  {op.rotulo}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Select value={clienteFilter} onValueChange={setClienteFilter}>
-            <SelectTrigger className="w-full sm:w-44 bg-slate-50">
-              <SelectValue placeholder="Cliente" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">Todos os clientes</SelectItem>
-              {contacts.map((c) => (
-                <SelectItem key={c.id} value={c.id}>
-                  {c.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <FiltroMultiplaEscolha
+            rotulo="Status"
+            rotuloVazio="Todos os status"
+            opcoes={OPCOES_STATUS_OS}
+            selecionados={statusSelecionados}
+            onChange={setStatusSelecionados}
+            className="w-full sm:w-40"
+          />
+          <FiltroMultiplaEscolha
+            rotulo="Situação"
+            rotuloVazio="Todas as situações"
+            opcoes={OPCOES_SITUACAO_OS}
+            selecionados={situacaoSelecionados}
+            onChange={setSituacaoSelecionados}
+            className="w-full sm:w-52"
+          />
+          <FiltroMultiplaEscolha
+            rotulo="Cliente"
+            rotuloVazio="Todos os clientes"
+            opcoes={OPCOES_CLIENTE_OS}
+            selecionados={clienteSelecionados}
+            onChange={setClienteSelecionados}
+            comBusca
+            className="w-full sm:w-44"
+          />
+          <Button
+            variant="outline"
+            onClick={limparFiltros}
+            disabled={!filtrosAtivos}
+            className="h-10 font-semibold text-xs"
+          >
+            Limpar filtros
+          </Button>
           <Input
             type="date"
             className="bg-slate-50 border-slate-200 w-full sm:w-40"
